@@ -1,0 +1,116 @@
+---
+title: "ABDA PEOJECT_MULTILEVELMODEL (VARYING INTERCEPT)"
+author: "Simran Arora"
+date: "2026-01-17"
+output: html_document
+---
+
+```{r}
+
+```
+
+```{r}
+train$date <- as.Date(substr(train$date,1,8), format="%Y%m%d")
+# create year-month indicator to capture the seasonality
+train$ym <- paste0(format(train$date,"%Y"),"-",format(train$date,"%m"))
+train <- subset(train,select=-date)
+train$ym <- as.factor(train$ym)
+
+
+train$log_price <- log(train$price)
+train$log_sqft_lot <- log(train$sqft_lot)
+train$log_sqft_basement <- log(train$sqft_basement+1)
+train$log_sqft_above <- log(train$sqft_above+1)
+train$basement <- ifelse(train$sqft_basement==0,0,1)
+train$renovated <- ifelse(train$yr_renovated==0,0,1)#log transforming the data 
+
+
+```
+
+```{r}
+
+train <- train %>%
+  mutate(
+    log_price_per_sqft = log_price - log(sqft_living)
+  )
+str(train)
+```
+
+```{r}
+sum(train$sqft_above + train$sqft_basement != train$sqft_living)
+```
+
+```{r}
+
+
+```
+
+```{r}
+formula_m1 <- bf(
+  log_price ~ 1 + sqft_s + (1 | zipcode)
+) #varying intercept and not slope
+
+```
+
+```{r}
+#specifying priors 
+
+priors_m1 <- c(
+  prior(normal(0, 5), class = "Intercept"),
+  prior(normal(0, 2), class = "b", coef = "sqft_s"),
+  prior(exponential(1), class = "sd", group = "zipcode"),
+  prior(exponential(1), class = "sigma")
+)
+
+```
+
+```{r}
+#fitting the model
+
+fit_m1 <- brm(
+  formula = formula_m1,
+  data = data,
+  prior = priors_m1,
+  chains = 4,
+  iter = 4000,
+  warmup = 2000,
+  cores = 4,
+  seed = 123
+)
+
+```
+
+```{r}
+summary(fit_m1)
+
+```
+
+```{r}
+#trace plots
+plot(fit_m1)
+
+```
+
+```{r}
+#posterior predictive check
+pp_check(fit_m1)
+
+```
+
+```{r}
+#how different are zipcodes
+VarCorr(fit_m1)
+
+```
+
+```{r}
+#zipcode specific intercept
+ranef(fit_m1)$zipcode
+
+```
+
+```{r}
+#FINAL PREDICTIONS
+data$pred_m1 <- fitted(fit_m1)[, "Estimate"]
+
+```
